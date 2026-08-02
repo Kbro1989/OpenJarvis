@@ -8,6 +8,8 @@ Formats:
 
 from __future__ import annotations
 
+import base64
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -99,8 +101,17 @@ def resolve_tool_call(verb_cluster: List[str], domain: str) -> Optional[str]:
 # ── Save string dataclass ──
 
 
-PHASE_MAP = {'past': 'a', 'present': 'p', 'future': 'f'}
-PHASE_FULL_MAP = {'a': 'past', 'p': 'present', 'f': 'future'}
+PHASE_MAP = {
+    'past': 'a', 
+    'present': 'p', 
+    'future': 'f',
+    'transition': 't',
+    'resolution': 'r',
+    'dissolution': 'd',
+    'crystallization': 'c',
+    'void': 'v',
+}
+PHASE_FULL_MAP = {v: k for k, v in PHASE_MAP.items()}
 
 
 @dataclass(frozen=True)
@@ -128,6 +139,16 @@ class AvatarSaveString:
     confidence: Optional[float] = field(default=None)
     emotional_input: Optional[float] = field(default=None)
     turn_id: Optional[str] = field(default=None)
+    # Receptive inject-site literals from collapse_full_128_output.json expanded[]
+    primary_pool: Optional[str] = field(default=None)
+    secondary_pool: Optional[str] = field(default=None)
+    porosity_label: Optional[str] = field(default=None)
+    porosity_window: Optional[str] = field(default=None)
+    porosity_description: Optional[str] = field(default=None)
+    inject_reason: Optional[str] = field(default=None)
+    line_states: Optional[str] = field(default=None)
+    yao_vocabulary: Optional[str] = field(default=None)
+    sample_paths: Optional[str] = field(default=None)
 
     @property
     def phase_full(self) -> str:
@@ -145,33 +166,25 @@ class AvatarSaveString:
 
     def to_compact(self) -> str:
         """Serialize to compact save string."""
-        if (
-            self.category
-            or self.action
-            or self.runtime_tier
-            or self.health
-            or self.tool
-            or self.predicate
-            or self.pass_type
-            or self.confidence is not None
-            or self.emotional_input is not None
-            or self.turn_id
-        ):
-            extra = ":".join(
-                [
-                    self.schema_version or "",
-                    self.category or "",
-                    self.action or "",
-                    self.runtime_tier or "",
-                    self.health or "",
-                    self.tool or "",
-                    self.predicate or "",
-                    self.pass_type or "",
-                    (f"{self.confidence:.4f}" if self.confidence is not None else ""),
-                    (f"{self.emotional_input:.4f}" if self.emotional_input is not None else ""),
-                    self.turn_id or "",
-                ]
-            )
+        extra_fields = [
+            self.schema_version or "",
+            self.category or "",
+            self.action or "",
+            self.runtime_tier or "",
+            self.health or "",
+            self.tool or "",
+            self.predicate or "",
+            self.pass_type or "",
+            f"{self.confidence:.4f}" if self.confidence is not None else "",
+            f"{self.emotional_input:.4f}" if self.emotional_input is not None else "",
+            self.turn_id or "",
+        ]
+        inject_extra = _encode_inject_extra(self)
+        if inject_extra is not None:
+            extra_fields.append(f"INJECT={inject_extra}")
+        has_extra = any(extra_fields)
+        if has_extra:
+            extra = ":".join(extra_fields)
             return (
                 f"{self.schema_version or 'jarvis-save-v2'}|{self.hex_id:02d}:{self.phase}:"
                 f"{self.voice_weight}:{self.coherence}:{self.chaos}:"
@@ -199,6 +212,7 @@ class AvatarSaveString:
             extra_parts = extra.split(":")
             def _extra(idx, default=""):
                 return extra_parts[idx].strip() if idx < len(extra_parts) and extra_parts[idx].strip() else default
+            inject = _decode_inject_extra(extra_parts[11] if len(extra_parts) > 11 else "")
             return cls(
                 hex_id=int(parts[0]),
                 phase=parts[1],
@@ -223,6 +237,7 @@ class AvatarSaveString:
                 confidence=float(_extra(8)) if _extra(8) else None,
                 emotional_input=float(_extra(9)) if _extra(9) else None,
                 turn_id=_extra(10) or None,
+                **inject,
             )
         parts = s.split(":")
         if len(parts) != 10:
@@ -253,6 +268,16 @@ class AvatarSaveString:
         porosity: float,
         domain: str,
         action_clusters: Optional[List[str]] = None,
+        *,
+        primary_pool: Optional[str] = None,
+        secondary_pool: Optional[str] = None,
+        porosity_label: Optional[str] = None,
+        porosity_window: Optional[str] = None,
+        porosity_description: Optional[str] = None,
+        inject_reason: Optional[str] = None,
+        line_states: Optional[str] = None,
+        yao_vocabulary: Optional[str] = None,
+        sample_paths: Optional[str] = None,
     ) -> "AvatarSaveString":
         """Build from raw float values (scales internally)."""
         mapped_phase = PHASE_MAP.get(phase.lower(), 'p')
@@ -272,6 +297,15 @@ class AvatarSaveString:
             domain=domain,
             trigrams=trigrams,
             action_clusters=action_clusters or [],
+            primary_pool=primary_pool,
+            secondary_pool=secondary_pool,
+            porosity_label=porosity_label,
+            porosity_window=porosity_window,
+            porosity_description=porosity_description,
+            inject_reason=inject_reason,
+            line_states=line_states,
+            yao_vocabulary=yao_vocabulary,
+            sample_paths=sample_paths,
         )
 
     def transition_tone(self, other: "AvatarSaveString") -> dict:
@@ -312,23 +346,23 @@ class BatchSaveString:
         actions = "~".join("|".join(e.action_clusters or []) for e in self.entries)
         meta_entries = []
         for e in self.entries:
-            meta_entries.append(
-                ":".join(
-                    [
-                        e.schema_version or "",
-                        e.category or "",
-                        e.action or "",
-                        e.runtime_tier or "",
-                        e.health or "",
-                        e.tool or "",
-                        e.predicate or "",
-                        e.pass_type or "",
-                        (f"{e.confidence:.4f}" if e.confidence is not None else ""),
-                        (f"{e.emotional_input:.4f}" if e.emotional_input is not None else ""),
-                        e.turn_id or "",
-                    ]
-                )
-            )
+            meta_parts = [
+                e.schema_version or "",
+                e.category or "",
+                e.action or "",
+                e.runtime_tier or "",
+                e.health or "",
+                e.tool or "",
+                e.predicate or "",
+                e.pass_type or "",
+                (f"{e.confidence:.4f}" if e.confidence is not None else ""),
+                (f"{e.emotional_input:.4f}" if e.emotional_input is not None else ""),
+                e.turn_id or "",
+            ]
+            inject = _encode_inject_extra(e)
+            if inject is not None:
+                meta_parts.append(f"INJECT={inject}")
+            meta_entries.append(":".join(meta_parts))
         meta = "~".join(meta_entries)
         return "|".join([hex_ids, phases, vectors, timestamps, domains, trigrams, actions, meta])
 
@@ -379,6 +413,15 @@ class BatchSaveString:
                     confidence=float(_m(8)) if _m(8) else None,
                     emotional_input=float(_m(9)) if _m(9) else None,
                     turn_id=_m(10) or None,
+                    primary_pool=_m(11) or None,
+                    secondary_pool=_m(12) or None,
+                    porosity_label=_m(13) or None,
+                    porosity_window=_m(14) or None,
+                    porosity_description=_m(15) or None,
+                    inject_reason=_m(16) or None,
+                    line_states=_m(17) or None,
+                    yao_vocabulary=_m(18) or None,
+                    sample_paths=_m(19) or None,
                 )
             )
         return cls(entries)
@@ -390,10 +433,55 @@ class BatchSaveString:
         raise KeyError(f"Hexagram {hex_id} not found in batch")
 
     def dominant(self) -> AvatarSaveString:
-        return max(self.entries, key=lambda e: e.voice_weight)
+        return max(self.entries, key=lambda e: (e.voice_weight, e.coherence, -e.hex_id))
+
 
 
 # ── Validation ──
+
+
+def _encode_inject_extra(entry: "AvatarSaveString") -> Optional[str]:
+    parts = [
+        entry.primary_pool or "",
+        entry.secondary_pool or "",
+        entry.porosity_label or "",
+        entry.porosity_window or "",
+        entry.porosity_description or "",
+        entry.inject_reason or "",
+        entry.line_states or "",
+        entry.yao_vocabulary or "",
+        entry.sample_paths or "",
+    ]
+    if not any(parts):
+        return None
+    payload = json.dumps(parts, ensure_ascii=False)
+    return base64.b64encode(payload.encode("utf-8")).decode("ascii")
+
+
+def _decode_inject_extra(raw: str) -> Dict[str, Optional[str]]:
+    raw = (raw or "").strip()
+    if not raw.startswith("INJECT="):
+        return {}
+    payload_b64 = raw[len("INJECT="):].strip()
+    try:
+        parts = json.loads(base64.b64decode(payload_b64).decode("utf-8"))
+    except Exception:
+        return {}
+    keys = [
+        "primary_pool",
+        "secondary_pool",
+        "porosity_label",
+        "porosity_window",
+        "porosity_description",
+        "inject_reason",
+        "line_states",
+        "yao_vocabulary",
+        "sample_paths",
+    ]
+    out: Dict[str, Optional[str]] = {}
+    for key, value in zip(keys, parts):
+        out[key] = str(value).strip() if value else None
+    return out
 
 
 SINGLE_RE_LEGACY = re.compile(
@@ -408,6 +496,48 @@ BATCH_RE = re.compile(
     r"(\d{13}(?:,\d{13}){63})\|(.+)\|(.+)\|(.+)\|(.+)$"
 )
 
+
+
+
+def _compact_window(window):
+    if not window or not isinstance(window, list):
+        return None
+    return ",".join(f"{float(v):.6f}" for v in window)
+
+
+def _compact_line_states(line_states):
+    if not line_states:
+        return None
+    return "|".join(
+        f"{item.get('position', '?')}:{item.get('yao_key', '?')}:{item.get('yao_label', '?')}"
+        for item in line_states
+        if isinstance(item, dict)
+    )
+
+
+def _compact_yao_vocab(vocab):
+    if not vocab:
+        return None
+    return "|".join(f"{k}:{v}" for k, v in vocab.items() if v)
+
+
+def _compact_sample_paths(paths):
+    if not paths:
+        return None
+    out = []
+    for item in paths:
+        if not isinstance(item, dict):
+            continue
+        vec = item.get("vector") or {}
+        out.append(
+            f"{item.get('label', '?')}|{item.get('pool', '?')}|"
+            f"ch={float(vec.get('chaos', 0.0) or 0.0):.6f}|"
+            f"wh={float(vec.get('whimsy', 0.0) or 0.0):.6f}|"
+            f"dt={float(vec.get('darkTone', 0.0) or 0.0):.6f}|"
+            f"cc={float(vec.get('coherence', 0.0) or 0.0):.6f}|"
+            f"vw={float(vec.get('voiceWeight', 0.0) or 0.0):.6f}"
+        )
+    return "~".join(out)
 
 def validate_save_string(s: str) -> bool:
     if ";" in s:

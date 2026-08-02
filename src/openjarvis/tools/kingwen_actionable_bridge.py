@@ -346,3 +346,26 @@ class KingWenActionableBridgeTool(BaseTool):
             "spectral_tilt": round((chaos - 0.5) * 0.2, 4),
             "vocal_register": "sovereign" if hex_id in (1, 11) else "whisper" if dark_tone > 0.7 else "normal",
         }
+
+    def compute_agency_3d_telemetry(
+        self,
+        hex_id: int,
+        coherence: float,
+        chaos: float,
+        rs3_actionable: str = "interact",
+    ) -> Dict[str, Any]:
+        """Binds RS3 actionables to 3D WebGL avatar posture, camera locking, and particle dispersion."""
+        mesh_stability = round(max(0.10, min(1.00, coherence)), 4)
+        camera_mode = "locked" if coherence >= 0.85 else "dynamic_pan"
+        particle_dispersion = round(chaos * 100.0, 2)
+        visual_prompt = f"Avatar executing RS3 '{rs3_actionable}' in hexagram {hex_id} spatial domain."
+
+        return {
+            "hexagram_id": hex_id,
+            "rs3_actionable": rs3_actionable,
+            "mesh_stability": mesh_stability,
+            "camera_track_mode": camera_mode,
+            "particle_dispersion": particle_dispersion,
+            "visual_prompt": visual_prompt,
+        }
+

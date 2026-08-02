@@ -15,6 +15,8 @@ import {
   JourneyTimelineEvent as JourneyEvent,
   JourneyStats,
 } from '../lib/api';
+import { applyPaletteToRoot, DEFAULT_PALETTE } from '../lib/palette_tokens';
+import { useSseEvents } from '../lib/useAgentEvents';
 
 interface JourneyTimelineResponse {
   events: JourneyEvent[];
@@ -115,6 +117,21 @@ export function JourneyPage() {
       hour: '2-digit',
       minute: '2-digit',
     });
+
+  useEffect(() => {
+    applyPaletteToRoot(DEFAULT_PALETTE);
+  }, []);
+
+  useSseEvents({
+    subscriberId: 'journey',
+    eventTypes: ['journey_arrival', 'palette_update', 'graph_ingest'],
+    onOpen: () => {
+      setError(null);
+    },
+    onError: () => {
+      // silent; fallback to polling remains intact
+    },
+  });
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-10">

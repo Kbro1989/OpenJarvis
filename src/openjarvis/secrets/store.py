@@ -99,7 +99,7 @@ CF_WORKERS: Dict[str, Dict[str, Any]] = {
         "status":      "live",
     },
 
-    # ── 2. IChing Oracle (POG2 Sovereign Router) ─────────────────────────────
+    # ── 2. IChing Oracle (POG3 Sovereign Router) ─────────────────────────────
     # Config: Desktop/oracle/wrangler.toml
     "ichingoracle": {
         "worker_name": "ichingoracle",
@@ -112,17 +112,17 @@ CF_WORKERS: Dict[str, Dict[str, Any]] = {
             "assets":    "GET  /  (SPA fallback)",
         },
         "bindings": {
-            "durable_objects": ["POG2OrchestratorDO", "POG2WebSocketDO"],
-            "kv":    ["POG2_SOVEREIGN", "POG2_DISSIPATOR"],
-            "d1":    ["POG2_BOUNDARY"],
-            "r2":    ["POG2_TRANSFORMER"],
+            "durable_objects": ["POG3OrchestratorDO", "POG3WebSocketDO"],
+            "kv":    ["POG3_SOVEREIGN", "POG3_DISSIPATOR"],
+            "d1":    ["POG3_BOUNDARY"],
+            "r2":    ["POG3_TRANSFORMER"],
             "ai":    "AI",
             "queues_producer": [
-                "pog2-collapse-events",
-                "pog2-drift-events",
-                "pog2-continuity-events",
-                "pog2-crisis-broadcast",
-                "pog2-persona-outputs",
+                "pog3-collapse-events",
+                "pog3-drift-events",
+                "pog3-continuity-events",
+                "pog3-crisis-broadcast",
+                "pog3-persona-outputs",
             ],
         },
         "env_vars": {
@@ -182,10 +182,10 @@ CF_WORKERS: Dict[str, Dict[str, Any]] = {
             "GLOBE_WORKER":  "openjarvis-kingwen-globe",
         },
         "queue_bindings": {
-            "POG2_COLLAPSE_QUEUE": "pog2-collapse-events",
+            "POG3_COLLAPSE_QUEUE": "pog3-collapse-events",
         },
         "kv_bindings": {
-            "POG2_SOVEREIGN": "06bb2cad53044973b59cdc9c97551402",
+            "POG3_SOVEREIGN": "06bb2cad53044973b59cdc9c97551402",
         },
         "config_path": r"C:\Users\krist\Desktop\OpenJarvis\cloudflare\jarvis-router\wrangler.toml",
         "deploy_cmd":  "wrangler deploy",
@@ -236,38 +236,38 @@ CF_WORKERS: Dict[str, Dict[str, Any]] = {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# SECTION 3 — POG2 Binding IDs
+# SECTION 3 — POG3 Binding IDs
 # Exact resource IDs from wrangler configs — used in wrangler.toml authoring
 # and for programmatic access via CF REST API.
 # ─────────────────────────────────────────────────────────────────────────────
 
 CF_BINDINGS: Dict[str, Any] = {
     "kv": {
-        "POG2_SOVEREIGN":  "06bb2cad53044973b59cdc9c97551402",
-        "POG2_DISSIPATOR": "3b5cd3111d3747829460ed0cb55eb492",
+        "POG3_SOVEREIGN":  "06bb2cad53044973b59cdc9c97551402",
+        "POG3_DISSIPATOR": "3b5cd3111d3747829460ed0cb55eb492",
         "ITEMS_LIST":      "86eec6acf2404e0fbe088cace94294bd",
         "MODEL_CONFIG":    "317b95fb8ab149b3b68fdf5088a0c60a",
     },
     "d1": {
-        "POG2_BOUNDARY": "2f9edde9-8271-4ae2-a24d-cc48c62cfdf4",
+        "POG3_BOUNDARY": "2f9edde9-8271-4ae2-a24d-cc48c62cfdf4",
     },
     "r2": {
-        "POG2_TRANSFORMER": "pog2-transformer",   # bucket name
+        "POG3_TRANSFORMER": "pog3-transformer",   # bucket name
     },
     "queues": {
         "producers": [
-            "pog2-collapse-events",
-            "pog2-drift-events",
-            "pog2-continuity-events",
-            "pog2-crisis-broadcast",
-            "pog2-persona-outputs",
+            "pog3-collapse-events",
+            "pog3-drift-events",
+            "pog3-continuity-events",
+            "pog3-crisis-broadcast",
+            "pog3-persona-outputs",
         ],
         "consumers": [
-            "pog2-collapse-events",
-            "pog2-drift-events",
-            "pog2-continuity-events",
-            "pog2-crisis-broadcast",
-            "pog2-persona-outputs",
+            "pog3-collapse-events",
+            "pog3-drift-events",
+            "pog3-continuity-events",
+            "pog3-crisis-broadcast",
+            "pog3-persona-outputs",
         ],
     },
     "durable_objects": {

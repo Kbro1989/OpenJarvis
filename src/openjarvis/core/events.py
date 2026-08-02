@@ -7,6 +7,8 @@ react without direct coupling.
 
 from __future__ import annotations
 
+import json
+import queue
 import threading
 import time
 from dataclasses import dataclass, field
@@ -86,6 +88,10 @@ class EventType(str, Enum):
     JOURNEY_ARRIVAL = "journey_arrival"
     JOURNEY_WEAVE = "journey_weave"
     LEARN_AUTO_INGEST = "learn_auto_ingest"
+    # Hermes data ingestion bridge
+    GRAPH_INGEST = "graph_ingest"
+    MEMORY_CARD_ARRIVAL = "memory_card_arrival"
+    PALETTE_UPDATE = "palette_update"
 
 
 @dataclass(slots=True)
@@ -204,6 +210,9 @@ __all__ = [
     "Subscriber",
     "get_event_bus",
     "reset_event_bus",
+    "EventBroadcasterRegistry",
+    "get_event_broadcaster_registry",
+    "reset_event_broadcaster_registry",
 ]
 
 
@@ -234,3 +243,59 @@ def _emit_learn_auto_ingest(bus: EventBus, query: str, novel_edges: list[dict]) 
         )
     except Exception:
         pass
+
+
+# ---------------------------------------------------------------------------
+# SSE broadcaster registry
+# ---------------------------------------------------------------------------
+# Lightweight fan-out for browser EventSource clients.
+# Each subscriber is a queue.Queue of serialized event strings.
+# Publishes from the bus are fanned out; slow subscribers are dropped.
+
+
+class EventBroadcasterRegistry:
+    """In-process SSE fan-out registry."""
+
+    def __init__(self) -> None:
+        self._subscribers: Dict[str, "queue.Queue[str]"] = {}
+        self._lock: threading.Lock = threading.Lock()
+
+    def subscribe(self, subscriber_id: str) -> "queue.Queue[str]":
+        q: "queue.Queue[str]" = queue.Queue(maxsize=64)
+        with self._lock:
+            self._subscribers[subscriber_id] = q
+        return q
+
+    def unsubscribe(self, subscriber_id: str) -> None:
+        with self._lock:
+            self._subscribers.pop(subscriber_id, None)
+
+    def publish(self, event_type: EventType, data: Dict[str, Any]) -> None:
+        raw = json.dumps({"type": event_type, "data": data}, default=str)
+        with self._lock:
+            dead: List[str] = []
+            for sid, q in list(self._subscribers.items()):
+                try:
+                    q.put_nowait(raw)
+                except queue.Full:
+                    dead.append(sid)
+            for sid in dead:
+                self._subscribers.pop(sid, None)
+
+
+_broadcaster_registry: Optional[EventBroadcasterRegistry] = None
+_broadcaster_lock = threading.Lock()
+
+
+def get_event_broadcaster_registry() -> EventBroadcasterRegistry:
+    global _broadcaster_registry
+    with _broadcaster_lock:
+        if _broadcaster_registry is None:
+            _broadcaster_registry = EventBroadcasterRegistry()
+        return _broadcaster_registry
+
+
+def reset_event_broadcaster_registry() -> None:
+    global _broadcaster_registry
+    with _broadcaster_lock:
+        _broadcaster_registry = None

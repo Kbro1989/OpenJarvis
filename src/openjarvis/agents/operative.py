@@ -168,6 +168,19 @@ class OperativeAgent(ToolUsingAgent):
             except Exception:
                 pass
 
+            active_whitelist = self._active_skill_card_tool_whitelist()
+            if active_whitelist is not None:
+                blocked = [tc for tc in tool_calls if tc.name not in active_whitelist]
+                allowed = [tc for tc in tool_calls if tc.name in active_whitelist]
+                if blocked:
+                    logger.warning(
+                        "Operative skill-card whitelist blocked %d/%d tool calls: %s",
+                        len(blocked),
+                        len(tool_calls),
+                        [tc.name for tc in blocked],
+                    )
+                tool_calls = allowed if allowed else []
+
             messages.append(
                 Message(
                     role=Role.ASSISTANT,
@@ -552,4 +565,27 @@ class OperativeAgent(ToolUsingAgent):
             return ranked
         except Exception:
             return tool_calls
+
+    def _active_skill_card_tool_whitelist(self) -> Optional[set[str]]:
+        """Return a whitelist of tool names implied by active King Wen skill cards.
+
+        This binds agentic execution to the current tool surface:
+        only tools explicitly mapped by the resolved skill cards are allowed
+        through the operative loop. Other tool names are disallowed for the tick.
+        """
+        history = getattr(self, "_kingwen_history", None)
+        if not history:
+            return None
+        latest = history[-1]
+        try:
+            from openjarvis.tools.kingwen_skill_card_renderer import (
+                build_skill_cards,
+                TOOL_NATIVE_MAP,
+            )
+            binary = (((latest.get("emotional_tongue") or {}).get("states")) or {}).get("present") or ""
+            category = str(latest.get("category", "") or "")
+            cards = build_skill_cards(str(binary), category)
+            return {str(c["jarvis_tool"]) for c in cards if c.get("jarvis_tool") and c["jarvis_tool"] != "unknown"}
+        except Exception:
+            return None
 

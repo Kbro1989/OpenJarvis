@@ -20,14 +20,14 @@ service = "openjarvis-kingwen-globe"
 # ─── KV ──────────────────────────────────────────────────────────────────────
 
 [[kv_namespaces]]
-binding = "POG2_SOVEREIGN"
+binding = "POG3_SOVEREIGN"
 id = "06bb2cad53044973b59cdc9c97551402"
 
 # ─── Queue ───────────────────────────────────────────────────────────────────
 
 [[queues.producers]]
-binding = "POG2_COLLAPSE_QUEUE"
-queue = "pog2-collapse-events"
+binding = "POG3_COLLAPSE_QUEUE"
+queue = "pog3-collapse-events"
 
 # ─── Secrets ─────────────────────────────────────────────────────────────────
 

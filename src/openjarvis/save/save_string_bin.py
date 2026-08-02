@@ -8,7 +8,7 @@ Pattern from openrsc-vinilla:
 Jarvis adaptation:
   Local bin: ~/.openjarvis/save_string_bin.jsonl (append-only, no CF dependency)
   Tick scheduler: configurable interval, usage-aware throttling
-  CF push: POG2_SOVEREIGN KV + POG2_COLLAPSE_QUEUE Queue
+  CF push: POG3_SOVEREIGN KV + POG3_COLLAPSE_QUEUE Queue
   Quantum-safe: King Wen collapse states are high-frequency; bin absorbs bursts,
                 tick pushes only confirmed/stabilized states to avoid burning CF usage.
 """
@@ -259,7 +259,7 @@ def push_record_to_cf(
     """Push a single save-string record to jarvis-router.
 
     Calls:
-      POST /training/export  → POG2_COLLAPSE_QUEUE + KV
+      POST /training/export  → POG3_COLLAPSE_QUEUE + KV
       POST /jarvis/wake      → KV + GLOBE broadcast
 
     Mirrors the contract in cloudflare/jarvis-router/src/index.ts.

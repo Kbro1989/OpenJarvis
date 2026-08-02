@@ -227,6 +227,15 @@ class KingWenCompletionInjectionEngine:
                     porosity=porosity,
                     domain=domain,
                     action_clusters=action_clusters,
+                    primary_pool=primary_pool or None,
+                    secondary_pool=secondary_pool or None,
+                    porosity_label=str(inject_site.get("porosity_label") or "").strip() or None,
+                    porosity_window=_compact_window(inject_site.get("porosity_window")),
+                    porosity_description=str(inject_site.get("porosity_description") or "").strip() or None,
+                    inject_reason=str(inject_site.get("reason") or "").strip() or None,
+                    line_states=_compact_line_states(res_item.get("line_states") or exp_item.get("line_states") or []),
+                    yao_vocabulary=_compact_yao_vocab(exp_item.get("yao_vocabulary") or {}),
+                    sample_paths=_compact_sample_paths(exp_item.get("sample_paths") or []),
                 )
             )
         if len(entries) != 64:
@@ -286,3 +295,44 @@ class KingWenCompletionInjectionEngine:
             f"dt={vectors.get('darkTone', 0.0):.3f}|"
             f"porosity={porosity}"
         )
+
+
+def _compact_window(window: Optional[List[float]]) -> Optional[str]:
+    if not window or not isinstance(window, list):
+        return None
+    return ",".join(f"{float(v):.6f}" for v in window)
+
+
+def _compact_line_states(line_states: List[Dict[str, Any]]) -> Optional[str]:
+    if not line_states:
+        return None
+    return "|".join(
+        f"{item.get('position', '?')}:{item.get('yao_key', '?')}:{item.get('yao_label', '?')}"
+        for item in line_states
+        if isinstance(item, dict)
+    )
+
+
+def _compact_yao_vocab(vocab: Dict[str, Any]) -> Optional[str]:
+    if not vocab:
+        return None
+    return "|".join(f"{k}:{v}" for k, v in vocab.items() if v)
+
+
+def _compact_sample_paths(paths: List[Dict[str, Any]]) -> Optional[str]:
+    if not paths:
+        return None
+    out = []
+    for item in paths:
+        if not isinstance(item, dict):
+            continue
+        vec = item.get("vector") or {}
+        out.append(
+            f"{item.get('label', '?')}|{item.get('pool', '?')}|"
+            f"ch={float(vec.get('chaos', 0.0) or 0.0):.6f}|"
+            f"wh={float(vec.get('whimsy', 0.0) or 0.0):.6f}|"
+            f"dt={float(vec.get('darkTone', 0.0) or 0.0):.6f}|"
+            f"cc={float(vec.get('coherence', 0.0) or 0.0):.6f}|"
+            f"vw={float(vec.get('voiceWeight', 0.0) or 0.0):.6f}"
+        )
+    return "~".join(out)

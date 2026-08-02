@@ -1,122 +1,95 @@
-import { compressStateSignature, type AvatarPayload, type HexagramNode } from './avatarProtocol';
+import type { HexagramNode, AvatarPayload } from './avatarProtocol';
 
-const HEXAGRAM_COUNT = 64;
-const GGWOW_PATTERNS: Record<string, { frequency: number; duration_ms: number; pattern: string }> = {
-  transition: { frequency: 1800, duration_ms: 120, pattern: 'up' },
-  action: { frequency: 2200, duration_ms: 80, pattern: 'burst' },
-  hold: { frequency: 1200, duration_ms: 200, pattern: 'sustain' },
-  agent_mode: { frequency: 1600, duration_ms: 160, pattern: 'double' },
-};
-
-export function buildAvatarPayload(workerPayload: Record<string, unknown>): AvatarPayload {
-  const source = String(workerPayload['source'] ?? '');
-  const mode = source.includes('agent') || source.includes('worker') ? 'agent' : 'human';
-  const emotionalDeltas = (workerPayload['emotional_deltas'] || {}) as Record<string, number>;
-
-  const nodes = buildHexagramNodes(workerPayload);
-  const dominant = nodes.reduce((best, node) => (node.voiceWeight > best.voiceWeight ? node : best), nodes[0]);
-
-  const transition_tone = mode === 'agent' ? GGWOW_PATTERNS.transition : null;
-
-  const prevSig = (workerPayload as any)['prev_state_signature'];
-  const nextSig = compressStateSignature(workerPayload);
-
-  return {
-    session_id: String(workerPayload['session_id'] || 'openjarvis'),
-    mode,
-    state_signature: nextSig,
-    nodes,
-    dominant,
-    transition_tone,
-    timestamp: Date.now(),
-  };
+export interface KitModelSet {
+  kit_id: number;
+  baseModel: number;
+  maleModels_0: { id: number; type: number };
+  femaleModels_0: { id: number; type: number };
+  modelTranslate_0: number;
+  modelTranslate_1: number;
+  modelTranslate_2: number;
+  rotation_0: number;
+  rotation_1: number;
+  model_zoom: number;
+  big_value: [number, number];
+  positions: [number, number, number, number, number, number];
+  extra: Array<{
+    type: number;
+    key: string;
+    intvalue: number;
+    stringvalue: string | null;
+  }>;
 }
 
-export function buildHexagramNodes(workerPayload: Record<string, unknown>): HexagramNode[] {
-  const allHexagrams = Array.isArray(workerPayload['all_hexagrams'])
-    ? (workerPayload['all_hexagrams'] as Array<Record<string, unknown>>)
-    : [];
-  const consensus = (workerPayload['consensus_vector'] || {}) as Record<string, number>;
-  const porosity = Number(workerPayload['porosity_mean'] ?? 0.5);
+const KIT_CACHE = new Map<number, KitModelSet>();
 
-  if (allHexagrams.length === 0) {
-    const fallback = buildFallbackNode(workerPayload, porosity);
-    return [fallback];
-  }
+export async function loadKit(hexId: number): Promise<KitModelSet> {
+  const cached = KIT_CACHE.get(hexId);
+  if (cached) return cached;
 
-  return allHexagrams.map((hex, idx) => {
-    const binary = String(hex['binary'] || '000000');
-    const coords = binaryToSphereCoords(binary, idx, allHexagrams.length);
-    const vectors = (hex['vectors'] || consensus) as Record<string, number>;
-
-    return {
-      id: Number(hex['hexagram_id'] ?? idx + 1),
-      name: String(hex['name'] || ''),
-      unicode: String(hex['unicode'] || ''),
-      binary,
-      x: coords.x,
-      y: coords.y,
-      z: coords.z,
-      radius: 0.6 + Number(vectors['voiceWeight'] ?? 0.5) * 0.6,
-      color: vectorToColor(vectors),
-      opacity: 0.35 + porosity * 0.6,
-      phase: String(hex['phase_temporal'] || 'present'),
-      voiceWeight: Number(vectors['voiceWeight'] ?? 0.5),
-      coherence: Number(vectors['coherence'] ?? 0.5),
-      chaos: Number(vectors['chaos'] ?? 0.5),
-      whimsy: Number(vectors['whimsy'] ?? 0.5),
-      darkTone: Number(vectors['darkTone'] ?? 0.5),
-      porosity,
-    } satisfies HexagramNode;
-  });
+  const res = await fetch(`/datasets/kingwen_model_sets/kit_${hexId}.json`);
+  if (!res.ok) throw new Error(`kit_${hexId}.json failed: ${res.status}`);
+  const kit = (await res.json()) as KitModelSet;
+  KIT_CACHE.set(hexId, kit);
+  return kit;
 }
 
-function buildFallbackNode(payload: Record<string, unknown>, porosity: number): HexagramNode {
-  const vec = (payload['emotional_deltas'] || {}) as Record<string, number>;
+export function kitToHexagramNode(kit: KitModelSet, phase = 'present'): HexagramNode {
+  const extra = Object.fromEntries(kit.extra.map(e => [e.key, e]));
+  const voidMask = kit.big_value[1] === 1;
+
+  const voiceWeight = (extra['voiceWeight']?.intvalue ?? 5000) / 10000;
+  const coherence = (extra['coherence']?.intvalue ?? 5000) / 10000;
+  const chaos = (extra['chaos']?.intvalue ?? 5000) / 10000;
+  const whimsy = (extra['whimsy']?.intvalue ?? 5000) / 10000;
+  const darkTone = (extra['darkTone']?.intvalue ?? 3000) / 10000;
+  const porosity = (extra['porosity']?.intvalue ?? 5000) / 10000;
+
   return {
-    id: Number(payload['hexagram_id'] ?? 1),
-    name: String(payload['hexagram_name'] || ''),
-    unicode: String(payload['hexagram_unicode'] || ''),
-    binary: String(payload['binary'] || '000000'),
-    x: 0,
-    y: 0,
-    z: 0,
-    radius: 0.8,
-    color: '#38bdf8',
-    opacity: 0.7,
-    phase: String(payload['phase_temporal'] || 'present'),
-    voiceWeight: Number(vec['voiceWeight'] ?? 0.5),
-    coherence: Number(vec['coherence'] ?? 0.5),
-    chaos: Number(vec['chaos'] ?? 0.5),
-    whimsy: Number(vec['whimsy'] ?? 0.5),
-    darkTone: Number(vec['darkTone'] ?? 0.5),
+    id: kit.kit_id,
+    name: extra['name']?.stringvalue ?? `Hexagram ${kit.kit_id}`,
+    unicode: extra['unicode']?.stringvalue ?? '',
+    binary: extra['binary']?.stringvalue ?? '000000',
+    x: kit.modelTranslate_0,
+    y: kit.modelTranslate_1,
+    z: kit.modelTranslate_2,
+    radius: kit.model_zoom,
+    color: vectorToColor({ voiceWeight, coherence, chaos, whimsy, darkTone, voidMask }),
+    opacity: voidMask ? 0.4 : 0.6 + porosity * 0.3,
+    phase,
+    voiceWeight,
+    coherence,
+    chaos,
+    whimsy,
+    darkTone,
     porosity,
-  } satisfies HexagramNode;
-}
-
-export function binaryToSphereCoords(binary: string, index: number, total: number) {
-  const phi = Math.acos(1 - ((index + 0.5) / Math.max(total, 1)) * 2);
-  const theta = Math.PI * (1 + Math.sqrt(5)) * index;
-
-  const liveBits = binary.split('').filter((bit) => bit === '1').length;
-  const radius = 1.2 + (liveBits / 6) * 1.4;
-
-  return {
-    x: Math.cos(theta) * Math.sin(phi) * radius,
-    y: Math.cos(phi) * radius,
-    z: Math.sin(theta) * Math.sin(phi) * radius,
+    void_mask: voidMask,
+    hemisphere: extra['hemisphere']?.stringvalue ?? 'north',
+    mobius_gamma: {
+      real: kit.positions[3],
+      imag: kit.positions[4],
+      magnitude: kit.rotation_1,
+      angle_deg: kit.rotation_0,
+    },
+    riemann_coords: { x: kit.modelTranslate_0, y: kit.modelTranslate_1, z: kit.modelTranslate_2 },
+    latitude: 0,
+    longitude: 0,
+    live_bits: kit.big_value[0],
+    scale_factor: 1.2 + (kit.big_value[0] / 6) * 1.4,
   };
 }
 
-export function vectorToColor(vec: Record<string, number>): string {
-  const r = Math.round((vec['chaos'] ?? 0) * 255);
-  const g = Math.round((vec['coherence'] ?? 0.5) * 255);
-  const b = Math.round((vec['darkTone'] ?? 0) * 255);
+export function vectorToColor(vec: {
+  voiceWeight: number;
+  coherence: number;
+  chaos: number;
+  whimsy: number;
+  darkTone: number;
+  voidMask?: boolean;
+}): string {
+  if (vec.voidMask) return '#1e293b';
+  const r = Math.round(vec.chaos * 255);
+  const g = Math.round(vec.coherence * 255);
+  const b = Math.round(vec.darkTone * 255);
   return `rgb(${r},${g},${b})`;
-}
-
-export function nextTransitionTone(payload: AvatarPayload) {
-  if (payload.transition_tone) return payload.transition_tone;
-  if (payload.dominant?.phase === 'future') return GGWOW_PATTERNS.action;
-  return GGWOW_PATTERNS.hold;
 }

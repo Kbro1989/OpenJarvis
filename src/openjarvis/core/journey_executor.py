@@ -113,6 +113,26 @@ class JourneyExecutor:
         return matches
 
     def _run_lookup_script(self, query: str, autotags: Optional[List[str]]) -> Dict[str, Any]:
+        # Prefer live Hermes graph import; fall back to subprocess lookup script.
+        try:
+            from openjarvis.hermes_bridge import HermesBridge
+
+            _bridge = HermesBridge(bus=self.bus)
+            _payload = _bridge.ingest_graph(query)
+            return {
+                "source": "hermes-bridge",
+                "nodes": _payload.nodes,
+                "edges": _payload.edges,
+                "memory_cards": _payload.memory_cards,
+                "node_count": _payload.node_count,
+                "edge_count": _payload.edge_count,
+                "capability_transitions": _payload.capability_transitions,
+                "emotional_vector": _payload.emotional_vector,
+                "palette": _payload.palette,
+            }
+        except Exception:
+            pass
+
         script = self.scripts_dir / "journey_lookup.py"
         cmd = [os.sys.executable, str(script), query]
         if autotags:

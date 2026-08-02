@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from openjarvis.core.events import EventBroadcasterRegistry, EventType, get_event_broadcaster_registry, get_event_bus
+
 logger = logging.getLogger(__name__)
 
 # ---- Request/Response models ----
@@ -1415,6 +1417,35 @@ def include_all_routes(app) -> None:
         app.include_router(journey_router)
     except ImportError:
         pass
+
+    # SSE event stream for frontend journey/avatar surfaces.
+    try:
+        from fastapi.responses import StreamingResponse
+        from openjarvis.core.events import get_event_broadcaster_registry
+
+        _event_broadcaster = get_event_broadcaster_registry()
+
+        @app.get("/v1/events")
+        async def events_sse(request: Request):
+            subscriber_id = request.query_params.get("subscriber_id", "anonymous")
+            q = _event_broadcaster.subscribe(subscriber_id)
+
+            async def event_stream():
+                try:
+                    while True:
+                        try:
+                            raw = await asyncio.to_thread(lambda: q.get(timeout=30))
+                        except Exception:
+                            continue
+                        yield f"data: {raw}\n\n"
+                except asyncio.CancelledError:
+                    pass
+                finally:
+                    _event_broadcaster.unsubscribe(subscriber_id)
+
+            return StreamingResponse(event_stream(), media_type="text/event-stream")
+    except Exception as exc:
+        logger.debug("SSE route init failed: %s", exc)
 
     # Agent Manager routes (if available)
     try:

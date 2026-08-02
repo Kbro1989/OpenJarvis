@@ -16,7 +16,7 @@
  *   POST /jarvis/intent            → intent decoder bridge, King Wen oracle state → tool slots
  *   POST /jarvis/delegate          → Hermes delegation webhook
  *   WS   /globe/ws                 → openjarvis-kingwen-globe (consensus fan-out)
- *   POST /training/export          → queue a trace to pog2-collapse-events
+ *   POST /training/export          → queue a trace to pog3-collapse-events
  *   GET  /training/status          → check training queue depth
  *   GET  /secrets/endpoints        → list registered Worker endpoints (auth-gated)
  */
@@ -24,8 +24,8 @@
 export interface Env {
   KINGWEN_WORKER: Fetcher;
   GLOBE_WORKER: Fetcher;
-  POG2_COLLAPSE_QUEUE: Queue;
-  POG2_SOVEREIGN: KVNamespace;
+  POG3_COLLAPSE_QUEUE: Queue;
+  POG3_SOVEREIGN: KVNamespace;
   JARVIS_ROUTER_TOKEN: string;
   CF_ACCOUNT_ID: string;
 }
@@ -141,7 +141,7 @@ async function kingwenWs(env: Env, req: Request): Promise<Response> {
 async function jarvisWake(env: Env, req: Request): Promise<Response> {
   const body = (await parseJson(req, {})) as Record<string, unknown>;
   const wakeRecord = { ...body, received_at: Date.now() };
-  await env.POG2_SOVEREIGN.put("jarvis:last_wake", JSON.stringify(wakeRecord), { expirationTtl: 86400 });
+  await env.POG3_SOVEREIGN.put("jarvis:last_wake", JSON.stringify(wakeRecord), { expirationTtl: 86400 });
 
   const hexagramId = body.hexagram_id;
   if (typeof hexagramId === "string" && hexagramId) {
@@ -203,13 +203,13 @@ async function jarvisDelegate(env: Env, req: Request): Promise<Response> {
   const taskType = body.task_type;
   const eventType = body.event_type;
   if (taskType === "model_train" || eventType === "trace_complete") {
-    await env.POG2_COLLAPSE_QUEUE.send({
+    await env.POG3_COLLAPSE_QUEUE.send({
       type: "delegation",
       payload: record,
     });
   }
   const key = `jarvis:delegate:${Date.now()}`;
-  await env.POG2_SOVEREIGN.put(key, JSON.stringify(record), { expirationTtl: 604800 });
+  await env.POG3_SOVEREIGN.put(key, JSON.stringify(record), { expirationTtl: 604800 });
   return jsonResponse({ status: "delegated", key });
 }
 
@@ -223,7 +223,7 @@ async function globeWs(env: Env, req: Request): Promise<Response> {
 
 async function trainingExport(env: Env, req: Request): Promise<Response> {
   const body = (await parseJson(req, {})) as Record<string, unknown>;
-  await env.POG2_COLLAPSE_QUEUE.send({
+  await env.POG3_COLLAPSE_QUEUE.send({
     type: "kingwen_trace",
     trace_id: (typeof body.trace_id === "string" && body.trace_id) || `tr_${Date.now()}`,
     hexagram_id: body.hexagram_id,
@@ -233,13 +233,13 @@ async function trainingExport(env: Env, req: Request): Promise<Response> {
     weight: body.weight,
     timestamp: Date.now(),
   });
-  return jsonResponse({ status: "queued", queue: "pog2-collapse-events" });
+  return jsonResponse({ status: "queued", queue: "pog3-collapse-events" });
 }
 
 async function trainingStatus(env: Env): Promise<Response> {
-  const last = await env.POG2_SOVEREIGN.get("jarvis:last_wake");
+  const last = await env.POG3_SOVEREIGN.get("jarvis:last_wake");
   return jsonResponse({
-    queue: "pog2-collapse-events",
+    queue: "pog3-collapse-events",
     last_wake: last ? JSON.parse(last) : null,
     note: "Use Cloudflare dashboard for queue depth metrics.",
   });
@@ -259,7 +259,7 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname;
 
-    if (path === "/health" && req.method === "GET") {
+    if (path === "/" || path === "/health") {
       return healthResponse();
     }
 

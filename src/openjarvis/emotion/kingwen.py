@@ -1408,3 +1408,30 @@ class KingWenEmotionProvider:
             "category": category or "neutral",
             "stability": round(stability, 4),
         }
+
+    def ingest_shotgun_save_string(self, save_string: str) -> Dict[str, Any]:
+        """Ingests a Universal 18-Token Save String Protocol (v2.0) from King Wen POG3 substrate."""
+        try:
+            import sys
+            from pathlib import Path
+            kingwen_repo = Path(r"C:\Users\krist\Desktop\KING-WEN-I-CHING-IMMUTABLE-TABLES")
+            if str(kingwen_repo) not in sys.path:
+                sys.path.insert(0, str(kingwen_repo))
+            from src.core.pog3_hexagram_runtime_substrate import SaveStringAdapter, HexagramRuntimeEngine
+
+            adapter = SaveStringAdapter(HexagramRuntimeEngine("openjarvis_ingest"))
+            pellets = adapter.deserialize_64_hexagram_shotgun_save_string(save_string)
+            
+            return {
+                "status": "success",
+                "save_string_length": len(save_string),
+                "reconstructed_pellets_count": len(pellets),
+                "pellets": pellets
+            }
+        except Exception as exc:
+            LOGGER.error("Failed to ingest shotgun save string into OpenJarvis: %s", exc)
+            return {
+                "status": "error",
+                "reason": str(exc)
+            }
+

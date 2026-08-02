@@ -10,8 +10,34 @@ from typing import Any, Dict, List, Sequence
 
 
 SKILL_CARD_DOMAINS = {
-    "1": ["generation", "initiation", "architecture", "deployment", "api-design", "creative"],
-    "0": ["integration", "maintenance", "debugging", "refactoring", "stability", "receptive"],
+    "1": [
+        "generation",
+        "initiation",
+        "architecture",
+        "deployment",
+        "api-design",
+        "creative",
+        "legal-crosswalk",
+        "constitutional-analysis",
+        "citation-resolution",
+        "conflict-detection",
+        "jurisdiction-comparison",
+        "source-verification",
+    ],
+    "0": [
+        "integration",
+        "maintenance",
+        "debugging",
+        "refactoring",
+        "stability",
+        "receptive",
+        "legal-crosswalk",
+        "constitutional-analysis",
+        "citation-resolution",
+        "conflict-detection",
+        "jurisdiction-comparison",
+        "source-verification",
+    ],
 }
 
 TOOL_NATIVE_MAP = {
@@ -27,6 +53,12 @@ TOOL_NATIVE_MAP = {
     "refactoring": "refactor",
     "stability": "stabilize",
     "receptive": "listen",
+    "legal-crosswalk": "state-conflicts",
+    "constitutional-analysis": "diff-readout",
+    "citation-resolution": "citeurl",
+    "conflict-detection": "law-breakers",
+    "jurisdiction-comparison": "state-compare",
+    "source-verification": "source-check",
 }
 
 HEXAGRAM_SYMBOLS = {
@@ -41,10 +73,11 @@ HEXAGRAM_SYMBOLS = {
 }
 
 
-def build_skill_cards(binary: str) -> List[Dict[str, str]]:
+def build_skill_cards(binary: str, category: str = "") -> List[Dict[str, str]]:
     cards = []
     for idx, bit in enumerate(binary):
-        domain = SKILL_CARD_DOMAINS.get(bit, ["unknown"])[idx % len(SKILL_CARD_DOMAINS.get(bit, ["unknown"]))]
+        domain_list = SKILL_CARD_DOMAINS.get(bit, ["unknown"])
+        domain = domain_list[idx % len(domain_list)]
         tool = TOOL_NATIVE_MAP.get(domain, "unknown")
         cards.append({
             "slot": idx + 1,
@@ -52,6 +85,51 @@ def build_skill_cards(binary: str) -> List[Dict[str, str]]:
             "domain": domain,
             "jarvis_tool": tool,
             "symbol": "{" if bit == "1" else "[",
+        })
+
+    legal_seeds = {
+        "sovereign": [
+            "conflict-detection",
+            "jurisdiction-comparison",
+            "constitutional-analysis",
+            "source-verification",
+            "legal-crosswalk",
+            "citation-resolution",
+        ],
+        "transformer": [
+            "constitutional-analysis",
+            "citation-resolution",
+            "legal-crosswalk",
+            "conflict-detection",
+            "source-verification",
+            "jurisdiction-comparison",
+        ],
+        "dissipator": [
+            "source-verification",
+            "legal-crosswalk",
+            "jurisdiction-comparison",
+            "conflict-detection",
+            "constitutional-analysis",
+            "citation-resolution",
+        ],
+        "boundary": [
+            "jurisdiction-comparison",
+            "conflict-detection",
+            "citation-resolution",
+            "source-verification",
+            "legal-crosswalk",
+            "constitutional-analysis",
+        ],
+    }.get(category or "", [])
+
+    for legal_idx, domain in enumerate(legal_seeds, start=len(cards) + 1):
+        tool = TOOL_NATIVE_MAP.get(domain, "unknown")
+        cards.append({
+            "slot": legal_idx,
+            "bit": "L",
+            "domain": domain,
+            "jarvis_tool": tool,
+            "symbol": "⟦",
         })
     return cards
 
