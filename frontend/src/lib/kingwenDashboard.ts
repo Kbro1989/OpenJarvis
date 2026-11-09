@@ -41,6 +41,7 @@ export function createDefaultState(): KingwenState {
 const DEFAULT_ADVISORY_POLL = 30000;
 const DEFAULT_AVATAR_POLL = 30000;
 const DEV_BACKEND_FALLBACK = 'http://127.0.0.1:8000';
+const KINGWEN_AVATAR_WORKER = 'https://kingwen-oracle.kristain33rs.workers.dev';
 
 function resolveBase(): string {
   const base = getBase();
@@ -78,7 +79,10 @@ export async function fetchAdvisory(): Promise<AdvisoryPayload> {
 }
 
 export async function fetchAvatar(sessionId: string): Promise<AvatarPayload> {
-  return getJson<AvatarPayload>(`/v1/kingwen/avatar/${encodeURIComponent(sessionId)}`);
+  const url = `${KINGWEN_AVATAR_WORKER}/v1/kingwen/avatar/${encodeURIComponent(sessionId)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`kingwen avatar failed: ${res.status}`);
+  return res.json() as Promise<AvatarPayload>;
 }
 
 export function startAdvisoryPoll(

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-kingwen_game_tick.py — GibberLink FSK Bridge & Wander Clock
+kingwen_game_tick.py — King Wen Link FSK Bridge & Wander Clock
 ===========================================================
 Synchronizes King Wen's 8-second Wander clock with Jarvis.
 Uses ggwave for FSK audio encoding (internal buffer mode).
@@ -25,7 +25,7 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-# FSK configuration (GibberLink bands)
+# FSK configuration (King Wen Link bands)
 GGWAVE_PROTOCOL = 1  # Fast protocol
 
 PHASE_TO_BAND = {
@@ -41,7 +41,7 @@ PHASE_TO_BAND = {
 
 BAND_TO_PHASE = {v: k for k, v in PHASE_TO_BAND.items()}
 
-class GibberLinkFSK:
+class King Wen LinkFSK:
     """Encodes/Decodes Hermes Voice Modes using ggwave FSK over internal byte buffers."""
     def __init__(self):
         if not HAS_GGWAVE:
@@ -104,7 +104,7 @@ class KingWenGameTick:
     """Manages the 8-second Wander Clock for King Wen."""
     def __init__(self, tick_interval: float = 8.0):
         self.tick_interval = tick_interval
-        self.fsk = GibberLinkFSK()
+        self.fsk = King Wen LinkFSK()
         self._running = False
         self._task = None
         self._listeners = []
@@ -133,7 +133,7 @@ class KingWenGameTick:
 
     def trigger_phase_change(self, phase_name: str, tension: float = 0.5, jacobian: float = 0.0):
         """Called when King Wen resolves a new state."""
-        # Encode via GibberLink
+        # Encode via King Wen Link
         audio_burst = self.fsk.encode(phase_name, tension, jacobian)
         
         # Distribute internal buffer to listeners (Jarvis)
@@ -146,7 +146,7 @@ class KingWenGameTick:
 
 
 class JarvisPreConsultReceiver:
-    """Jarvis background receiver for GibberLink M2M audio."""
+    """Jarvis background receiver for King Wen Link M2M audio."""
     def __init__(self, game_tick: KingWenGameTick):
         self.game_tick = game_tick
         self.game_tick.register_listener(self.on_fsk_burst)
@@ -176,7 +176,7 @@ if __name__ == "__main__":
         tick = KingWenGameTick(tick_interval=1.0)
         receiver = JarvisPreConsultReceiver(tick)
         
-        print("Starting GibberLink FSK test bridge...")
+        print("Starting King Wen Link FSK test bridge...")
         
         # Test encode / decode without actually running the tick loop
         print("Triggering phase change: crystal (high tension)")

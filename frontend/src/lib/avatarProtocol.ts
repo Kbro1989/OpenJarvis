@@ -22,6 +22,19 @@ export interface HexagramNode {
   whimsy: number;
   darkTone: number;
   porosity: number;
+  void_mask: boolean;
+  hemisphere: string;
+  mobius_gamma: {
+    real: number;
+    imag: number;
+    magnitude: number | null;
+    angle_deg: number;
+  };
+  riemann_coords: { x: number; y: number; z: number };
+  latitude: number;
+  longitude: number;
+  live_bits: number;
+  scale_factor: number;
 }
 
 export interface AvatarPayload {
@@ -36,6 +49,23 @@ export interface AvatarPayload {
     pattern: string;
   } | null;
   timestamp: number;
+  sphere?: {
+    type: string;
+    projection: string;
+    mobiusTransform: string;
+    voidHexes: number[];
+    northHemisphereCount: number;
+    southHemisphereCount: number;
+    equatorCount: number;
+    voidCount: number;
+  };
+  meta?: {
+    totalNodes: number;
+    activeNodes: number;
+    voidNodes: number;
+    coordinateBackend: string;
+    version: string;
+  };
 }
 
 export function compressStateSignature(payload: Record<string, unknown>): string {

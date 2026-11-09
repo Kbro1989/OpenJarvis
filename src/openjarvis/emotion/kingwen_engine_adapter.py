@@ -190,6 +190,8 @@ def consult(
     snapshot: Dict[str, Any] | None = None,
     baseline: Dict[str, Any] | None = None,
     top_k: int = 64,
+    paa_alpha: float | None = None,
+    spectral_lambda: List[float] | None = None,
 ) -> Dict[str, Any]:
     """Deterministic consult entrypoint backed by local 512-state collapse consensus.
 
@@ -368,6 +370,69 @@ def consult(
     broadcast_contract = _build_shape_contract(broadcast)
     coverage_contract = _jspace_coverage(broadcast)
 
+    # --------------------------------------------------------------------------
+    # PAA-style alpha fusion + spectral soup lambda mixture
+    # --------------------------------------------------------------------------
+    paa_alpha = 0.9 if paa_alpha is None else max(0.0, min(1.0, float(paa_alpha)))
+    spectral_lambda_weights = None
+    if spectral_lambda is not None:
+        try:
+            spectral_lambda_weights = [max(0.0, float(x)) for x in spectral_lambda[:64]]
+            if len(spectral_lambda_weights) < 64:
+                spectral_lambda_weights.extend([0.0] * (64 - len(spectral_lambda_weights)))
+        except (TypeError, ValueError):
+            spectral_lambda_weights = None
+
+    def _vec5(item: Dict[str, Any], key: str = "resolved_vector") -> List[float]:
+        rv = item.get(key) or {}
+        return [float(rv.get(k, 0.0) or 0.0) for k in base_vector_keys]
+
+    def _vec5_to_dict(values: List[float]) -> Dict[str, float]:
+        return {base_vector_keys[k]: values[k] for k in range(min(5, len(values)))}
+
+    hex_scores: List[Tuple[float, Dict[str, Any]]] = []
+    for item in (expanded or []):
+        rv = _vec5(item, "expanded_vector")
+        coherence = rv[3] if len(rv) > 3 else 0.0
+        voice_weight = rv[0] if len(rv) > 0 else 0.0
+        inject = item.get("inject_site") or {}
+        porosity = float(inject.get("porosity", 0.35) or 0.35)
+        score = (paa_alpha * coherence) + ((1.0 - paa_alpha) * voice_weight) + (porosity * 0.05)
+        hex_scores.append((score, item))
+    hex_scores.sort(key=lambda x: x[0], reverse=True)
+
+    if spectral_lambda_weights and len(hex_scores) == 64:
+        fused_vector = [0.0, 0.0, 0.0, 0.0, 0.0]
+        lambda_sum = sum(spectral_lambda_weights) or 1.0
+        for idx, (_, item) in enumerate(hex_scores):
+            rv = _vec5(item, "expanded_vector")
+            weight = spectral_lambda_weights[idx] / lambda_sum
+            for k in range(5):
+                fused_vector[k] += weight * rv[k]
+        consensus_vector = _vec5_to_dict(fused_vector)
+    else:
+        top = hex_scores[:1]
+        if top:
+            consensus_vector = _vec5_to_dict(_vec5(top[0][1], "expanded_vector"))
+        else:
+            consensus_vector = dict(vector)
+
+    paa_payload = {
+        "alpha": paa_alpha,
+        "spectral_lambda_applied": bool(spectral_lambda_weights and len(hex_scores) == 64),
+        "hex_scores": [
+            {
+                "hexagram_id": item.get("hexagram_id"),
+                "score": score,
+                "coherence": _vec5(item, "expanded_vector")[3] if len(_vec5(item, "expanded_vector")) > 3 else 0.0,
+                "voiceWeight": _vec5(item, "expanded_vector")[0] if _vec5(item, "expanded_vector") else 0.0,
+                "porosity": float((item.get("inject_site") or {}).get("porosity", 0.35) or 0.35),
+            }
+            for score, item in hex_scores[:10]
+        ],
+        "consensus_vector": consensus_vector,
+    }
+
     jspace = {
         "jspace_energy_delta": jspace_energy_delta,
         "jspace_coherence_delta": jspace_coherence_delta,
@@ -390,6 +455,7 @@ def consult(
         "expansion": len(expanded) if expanded else 0,
         "coherence_delta": jspace_coherence_delta,
         "jspace_coverage_raw": coverage_contract.get("domain_slot", {}),
+        "paa_payload": paa_payload,
     }
 
     result: Dict[str, Any] = {
@@ -433,6 +499,7 @@ def consult(
             "total_resolved": len(resolved),
             "emotional_input": emotional_input,
         },
+        "paa_payload": paa_payload,
         "jspace_broadcast": broadcast,
         "jspace_coverage": coverage_contract,
         "jspace_energy_delta": jspace_energy_delta,

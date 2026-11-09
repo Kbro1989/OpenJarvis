@@ -2,7 +2,6 @@ import { useRef, useMemo } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Sphere, Text, Line } from '@react-three/drei';
 import type { HexagramNode, AvatarPayload } from '../../lib/avatarProtocol';
-import { binaryToSphereCoords } from '../../lib/ggwaveBridge';
 
 function NodeMesh({ node, dominant }: { node: HexagramNode; dominant: boolean }) {
   const ref = useRef<any>(null);
